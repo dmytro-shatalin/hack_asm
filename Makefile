@@ -1,19 +1,24 @@
-.PHONY: all prepare build exec test
+BUILD_DIR := build
+BIN       := $(BUILD_DIR)/bin/hack_asm
 
-all: prepare build
+.PHONY: all configure build exec test clean
 
-prepare:
-	rm -rf build
-	mkdir build
+all: build
 
-build:
-	cmake -S . -B build
-	@cmake --build build
+$(BUILD_DIR)/CMakeCache.txt:
+	cmake -S . -B $(BUILD_DIR) -DBUILD_TESTING=ON
 
-exec:
-	./build/bin/hack_asm --output ./example/out ./example/data
+configure: $(BUILD_DIR)/CMakeCache.txt
 
-test:
-	cmake -S . -B build -DBUILD_TESTING=ON
-	cmake --build build
-	ctest --test-dir build --output-on-failure
+build: configure
+	cmake --build $(BUILD_DIR)
+
+exec: build
+	./$(BIN) --output ./example/out ./example/data
+
+test: build
+	ctest --test-dir $(BUILD_DIR) --output-on-failure
+
+clean:
+	rm -rf $(BUILD_DIR)
+

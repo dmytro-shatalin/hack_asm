@@ -64,15 +64,15 @@ auto diagnostic_report::str() const -> std::string {
   }
 
   const auto target = static_cast<long>(diag_.line) - 1;
-  const auto start = std::min<long>(0, target - 3);
+  const auto start = std::max<long>(0, target - 3);
   const auto end = std::min<long>(lines_.size(), target + 4);
 
   for (int i = start; i < end; i++) {
     const auto source = lines_[i];
     if (i != target || !use_color_) {
-      out += std::format("\n{:>6} | {}", diag_.line, source);
+      out += std::format("\n{:>6} | {}", i + 1, source);
     } else {
-      out += std::format("\n{:>6} | {}{}{}", diag_.line, color_for(diag_.level),
+      out += std::format("\n{:>6} | {}{}{}", i + 1, color_for(diag_.level),
                          source, reset);
     }
   }

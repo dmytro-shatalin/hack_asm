@@ -10,6 +10,7 @@
 #include "writer.hpp"
 
 #include "threadlib/thread_pool.h"
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -30,12 +31,6 @@
 namespace {
 
 namespace fs = std::filesystem;
-
-void remove_suffix(std::string &str, std::string_view suffix) {
-  if (str.ends_with(suffix)) {
-    str.erase(str.size() - suffix.size());
-  }
-}
 
 auto read_source_lines(const fs::path &path) -> std::vector<std::string> {
   std::ifstream file{path};
@@ -130,8 +125,8 @@ auto make_job(std::filesystem::path p, std::string_view odir,
               std::string_view ext) {
   const auto ipath = std::filesystem::absolute(p).lexically_normal();
 
-  std::string output = odir.empty() ? p.string() : odir + p.filename().string();
-  remove_suffix(output, ".asm");
+  fs::path opath = odir.empty() ? p : fs::path(odir) / p.filename();
+  std::string output = (opath.parent_path() / opath.stem()).string();
   output += ext;
 
   return [ipath, path = p,
@@ -189,7 +184,7 @@ auto make_jobs(std::span<std::filesystem::path> ipaths, std::string_view odir,
 }
 
 void report(const file_result &fr, bool quiet) {
-  if (!quiet) {
+  if (quiet) {
     return;
   }
   const auto ip = fr.ipath;
@@ -220,17 +215,17 @@ class assembler::impl {
 
   path_resolver resolver_;
 
-  std::span<std::string> ipaths_;
+  std::vector<std::string> inputs_;
 
   std::string odir_;
 
   bool q_{};
 
 public:
-  explicit impl(plan plan)
-      : pool_(plan.threads),
-        resolver_(assembler::source_extension, plan.recursive),
-        ipaths_(plan.inputs), odir_(plan.output_dir), q_(plan.quiet) {}
+  explicit impl(std::vector<std::string> &&in, std::string &&out, uint16_t t,
+                bool r, bool q)
+      : pool_(t), resolver_(assembler::source_extension, r),
+        inputs_(std::move(in)), odir_(std::move(out)), q_(q) {}
 
   ~impl() { pool_.stop_forced(); }
 
@@ -246,7 +241,7 @@ public:
     constexpr auto ext = extention_for<Format>;
     const encoder<Format> encode;
 
-    auto paths = resolver_.resolve(ipaths_);
+    auto paths = resolver_.resolve(inputs_);
     if (!paths) {
       std::println(stderr, "failed to resolve paths");
       return false;
@@ -273,7 +268,10 @@ public:
 };
 
 assembler::assembler(plan plan)
-    : pimpl_(std::make_unique<assembler::impl>(plan)), f_(plan.format) {};
+    : f_(std::move(plan.format)),
+      pimpl_(std::make_unique<assembler::impl>(
+          std::move(plan.inputs), std::move(plan.output_dir), plan.threads,
+          plan.recursive, plan.quiet)) {};
 
 assembler::~assembler() = default;
 

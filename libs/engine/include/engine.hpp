@@ -47,9 +47,9 @@ inline auto make_plan(const args &args) -> plan {
 class assembler {
   class impl;
 
-  std::unique_ptr<impl> pimpl_;
-
   output_format f_;
+
+  std::unique_ptr<impl> pimpl_;
 
 public:
   static constexpr std::string_view source_extension = ".asm";

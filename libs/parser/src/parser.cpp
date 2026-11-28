@@ -4,13 +4,22 @@
 
 #include "parser.hpp"
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace {
+const std::unordered_map<std::string, size_t> default_labels{
+    {"R0", 0},   {"R1", 1},         {"R2", 2},      {"R3", 3},   {"R4", 4},
+    {"R5", 5},   {"R6", 6},         {"R7", 7},      {"R8", 8},   {"R9", 9},
+    {"R10", 10}, {"R11", 11},       {"R12", 12},    {"R13", 13}, {"R14", 14},
+    {"R15", 15}, {"SCREEN", 16384}, {"KBD", 24576}, {"SP", 0},   {"LCL", 1},
+    {"ARG", 2},  {"THIS", 3},       {"THAT", 4}};
+
 const std::unordered_map<std::string, std::uint8_t> comp_lut{
     {"0", 0b0101010},   {"1", 0b0111111},   {"-1", 0b0111010},
     {"D", 0b0001100},   {"A", 0b0110000},   {"M", 0b1110000},
@@ -35,102 +44,6 @@ auto to_string(auto first, auto last) -> std::string {
       std::views::transform([](std::byte b) { return static_cast<char>(b); }));
 }
 
-auto parse_a_instruction(const std::string &str,
-                         std::unordered_map<std::string, size_t> &labels,
-                         const size_t line, hack_asm::instruction_t &out)
-    -> std::optional<hack_asm::diagnostic> {
-  size_t addr;
-  if (auto target = std::string{str}.substr(1);
-      std::isalpha(target[0]) || target[0] == '_') {
-    if (!labels.contains(target)) {
-      return hack_asm::diagnostic{
-          .level = hack_asm::severity::error,
-          .line = line,
-          .msg = std::format("undefined label: {:s}", target)};
-    }
-    addr = labels[target];
-  } else {
-    std::uint16_t value{};
-    const auto [ptr, ec] =
-        std::from_chars(target.data(), target.data() + target.size(), value);
-    if (ec != std::errc{} || ptr != target.data() + target.size() ||
-        value > 32767) {
-      return hack_asm::diagnostic{
-          .level = hack_asm::severity::error,
-          .line = line,
-          .msg = std::format("invalid address: {}", target)};
-    }
-    addr = value;
-  }
-  out = hack_asm::a_instruction(addr);
-  return std::nullopt;
-}
-
-auto parse_c_instruction(const std::string &str, const size_t line,
-                         hack_asm::instruction_t &out)
-    -> std::optional<hack_asm::diagnostic> {
-  std::string_view rest = str;
-  std::string_view dest, jump;
-
-  if (rest == "JMP") {
-    out = hack_asm::c_instruction{.dest = 0,
-                                  .comp = comp_lut.at("0"),
-                                  .jump = jump_lut.at("JMP"),
-                                  .mnemonic = "0;JMP"};
-    return std::nullopt;
-  }
-  if (const auto eq = rest.find('='); eq != std::string_view::npos) {
-    dest = rest.substr(0, eq);
-    rest.remove_prefix(eq + 1);
-  }
-  if (const auto sc = rest.find(';'); sc != std::string_view::npos) {
-    jump = rest.substr(sc + 1);
-    rest = rest.substr(0, sc);
-  }
-  const std::string_view comp = rest;
-
-  hack_asm::c_instruction instr{};
-  for (const char c : dest) {
-    switch (c) {
-    case 'A':
-      instr.dest |= 0b100;
-      break;
-    case 'D':
-      instr.dest |= 0b010;
-      break;
-    case 'M':
-      instr.dest |= 0b001;
-      break;
-    default:
-      return hack_asm::diagnostic{.level = hack_asm::severity::error,
-                                  .line = line,
-                                  .msg = std::format("invalid dest: {}", dest)};
-    }
-  }
-  const auto c_it = comp_lut.find(std::string{comp});
-  if (c_it == comp_lut.end()) {
-    return hack_asm::diagnostic{.level = hack_asm::severity::error,
-                                .line = line,
-                                .msg = std::format("invalid comp: '{}'", comp)};
-  }
-  instr.comp = c_it->second;
-  instr.mnemonic += "=" + c_it->first;
-
-  if (!jump.empty()) {
-    const auto j_it = jump_lut.find(std::string{jump});
-    if (j_it == jump_lut.end()) {
-      return hack_asm::diagnostic{.level = hack_asm::severity::error,
-                                  .line = line,
-                                  .msg =
-                                      std::format("invalid jump: '{}'", jump)};
-    }
-    instr.jump = j_it->second;
-    instr.mnemonic += ";" + j_it->first;
-  }
-  out = instr;
-  return std::nullopt;
-}
-
 } // namespace
 
 namespace hack_asm {
@@ -141,6 +54,7 @@ class parser::impl {
   state opcode_{state::scan_continue};
   size_t off_{0};
   std::unordered_map<std::string, size_t> labels_;
+  size_t var_idx_{16};
   std::vector<diagnostic> warnings_;
 
 public:
@@ -163,6 +77,13 @@ private:
 
   auto parse_label() -> std::optional<diagnostic>;
 
+  auto parse_a_instruction(const std::string &str, const size_t line,
+                           hack_asm::instruction_t &out)
+      -> std::optional<diagnostic>;
+
+  auto parse_c_instruction(const std::string &str, const size_t line,
+                           hack_asm::instruction_t &out)
+      -> std::optional<hack_asm::diagnostic>;
   auto parse_instruction(instruction_t &out) -> std::optional<diagnostic>;
 
   auto check_valid() -> std::optional<diagnostic>;
@@ -200,10 +121,11 @@ auto parser::parse() const -> std::expected<parse_result, diagnostic> {
 // parsed_base::impl
 
 parser::impl::impl(std::vector<std::byte> buffer)
-    : buffer_(std::move(buffer)) {}
+    : buffer_(std::move(buffer)), labels_(default_labels) {}
 
 void parser::impl::reset() {
   this->labels_.clear();
+  this->labels_.insert(default_labels.begin(), default_labels.end());
   this->off_ = 0;
   this->scan_.reset();
   this->warnings_.clear();
@@ -284,6 +206,103 @@ auto parser::impl::parse_label() -> std::optional<diagnostic> {
   return std::nullopt;
 }
 
+auto parser::impl::parse_a_instruction(const std::string &str,
+                                       const size_t line,
+                                       hack_asm::instruction_t &out)
+    -> std::optional<hack_asm::diagnostic> {
+  size_t addr;
+  if (auto target = std::string{str}.substr(1);
+      std::isalpha(target[0]) || target[0] == '_') {
+    if (!labels_.contains(target)) {
+      labels_[target] = var_idx_++;
+    }
+    addr = labels_[target];
+  } else {
+    std::uint16_t value{};
+    const auto [ptr, ec] =
+        std::from_chars(target.data(), target.data() + target.size(), value);
+    if (ec != std::errc{} || ptr != target.data() + target.size() ||
+        value > 32767) {
+      return hack_asm::diagnostic{
+          .level = hack_asm::severity::error,
+          .line = line,
+          .msg = std::format("invalid address: {}", target)};
+    }
+    addr = value;
+  }
+  out = hack_asm::a_instruction(addr);
+  return std::nullopt;
+}
+
+auto parser::impl::parse_c_instruction(const std::string &str,
+                                       const size_t line,
+                                       hack_asm::instruction_t &out)
+    -> std::optional<hack_asm::diagnostic> {
+  std::string_view rest = str;
+  std::string_view dest, jump;
+
+  if (rest == "JMP") {
+    out = hack_asm::c_instruction{.dest = 0,
+                                  .comp = comp_lut.at("0"),
+                                  .jump = jump_lut.at("JMP"),
+                                  .mnemonic = "0;JMP"};
+    return std::nullopt;
+  }
+  if (const auto eq = rest.find('='); eq != std::string_view::npos) {
+    dest = rest.substr(0, eq);
+    rest.remove_prefix(eq + 1);
+  }
+  if (const auto sc = rest.find(';'); sc != std::string_view::npos) {
+    jump = rest.substr(sc + 1);
+    rest = rest.substr(0, sc);
+  }
+  const std::string_view comp = rest;
+
+  hack_asm::c_instruction instr{};
+  for (const char c : dest) {
+    switch (c) {
+    case 'A':
+      instr.dest |= 0b100;
+      instr.mnemonic.append("A");
+      break;
+    case 'D':
+      instr.dest |= 0b010;
+      instr.mnemonic.append("D");
+      break;
+    case 'M':
+      instr.dest |= 0b001;
+      instr.mnemonic.append("M");
+      break;
+    default:
+      return hack_asm::diagnostic{.level = hack_asm::severity::error,
+                                  .line = line,
+                                  .msg = std::format("invalid dest: {}", dest)};
+    }
+  }
+  const auto c_it = comp_lut.find(std::string{comp});
+  if (c_it == comp_lut.end()) {
+    return hack_asm::diagnostic{.level = hack_asm::severity::error,
+                                .line = line,
+                                .msg = std::format("invalid comp: '{}'", comp)};
+  }
+  instr.comp = c_it->second;
+  instr.mnemonic += "=" + c_it->first;
+
+  if (!jump.empty()) {
+    const auto j_it = jump_lut.find(std::string{jump});
+    if (j_it == jump_lut.end()) {
+      return hack_asm::diagnostic{.level = hack_asm::severity::error,
+                                  .line = line,
+                                  .msg =
+                                      std::format("invalid jump: '{}'", jump)};
+    }
+    instr.jump = j_it->second;
+    instr.mnemonic += ";" + j_it->first;
+  }
+  out = instr;
+  return std::nullopt;
+}
+
 auto parser::impl::parse_instruction(instruction_t &out)
     -> std::optional<diagnostic> {
   const auto line = this->scan_.line();
@@ -307,7 +326,7 @@ auto parser::impl::parse_instruction(instruction_t &out)
   }
   switch (opcode) {
   case state::scan_begin_a_instruction: {
-    return parse_a_instruction(str, this->labels_, line, out);
+    return parse_a_instruction(str, line, out);
   }
   case state::scan_begin_c_instruction: {
     return parse_c_instruction(str, line, out);
