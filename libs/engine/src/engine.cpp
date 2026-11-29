@@ -283,6 +283,8 @@ auto assembler::run() -> bool {
   switch (f_) {
   case hack_asm::output_format::binary:
     return pimpl_->run<hack_asm::output_format::binary>();
+  case hack_asm::output_format::listing:
+    return pimpl_->run<hack_asm::output_format::listing>();
   case hack_asm::output_format::symbolic:
     return pimpl_->run<hack_asm::output_format::symbolic>();
   }

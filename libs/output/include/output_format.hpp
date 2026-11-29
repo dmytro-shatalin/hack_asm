@@ -6,6 +6,6 @@
 
 namespace hack_asm {
 
-enum class output_format { binary, symbolic };
+enum class output_format { binary, listing, symbolic };
 
 }

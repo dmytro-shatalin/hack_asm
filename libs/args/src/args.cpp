@@ -39,7 +39,9 @@ auto to_output_format(std::string_view s)
     -> std::optional<output_format> {
   if (s == "byte")
     return output_format::binary;
-  if (s == "symantic")
+  if (s == "listing")
+    return output_format::listing;
+  if (s == "symbolic")
     return output_format::symbolic;
   return std::nullopt;
 }
@@ -92,7 +94,7 @@ auto parse_args(const int argc, const char *argv[], args &out) -> args_result {
   const auto format = to_output_format(args.format_optional_arg);
   if (!format) {
     std::println(stderr,
-                 "error: invalid format '{}' (expected 'byte' or 'symbolic')",
+                 "error: invalid format '{}' (expected 'byte', 'listing', or 'symbolic')",
                  args.format_optional_arg);
     return args_result::exit_error;
   }

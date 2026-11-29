@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -35,14 +36,16 @@ struct diagnostic {
 };
 
 struct a_instruction {
-  std::uint16_t target;
+  std::uint16_t target{0};
+  std::uint16_t line{0};
 };
 
 struct c_instruction {
-  std::uint8_t dest;
-  std::uint8_t comp;
-  std::uint8_t jump;
-  std::string mnemonic;
+  std::uint8_t dest{0};
+  std::uint8_t comp{0};
+  std::uint8_t jump{0};
+  std::string mnemonic{""};
+  std::uint16_t line{0};
 };
 
 using instruction_t = std::variant<a_instruction, c_instruction>;
@@ -97,9 +100,9 @@ public:
 
   [[nodiscard]] auto eof() const -> state;
 
-  [[nodiscard]] auto instruction() const -> size_t;
+  [[nodiscard]] auto instruction() const -> std::uint16_t;
 
-  [[nodiscard]] auto line() const -> size_t;
+  [[nodiscard]] auto line() const -> std::uint16_t;
 
   [[nodiscard]] auto last_diagnostic() const
       -> const std::optional<diagnostic> &;

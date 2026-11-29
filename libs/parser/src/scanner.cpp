@@ -37,8 +37,8 @@ class scanner::impl {
   using step_fn = state (impl::*)(unsigned char);
 
   step_fn step_ = &impl::state_statement_begin;
-  size_t instruction_count_{0};
-  size_t line_count_{0};
+  std::uint16_t instruction_count_{0};
+  std::uint16_t line_count_{0};
   std::optional<diagnostic> diag_{};
 
 public:
@@ -48,9 +48,9 @@ public:
 
   auto eof() -> state;
 
-  [[nodiscard]] auto instruction() const -> size_t;
+  [[nodiscard]] auto instruction() const -> std::uint16_t;
 
-  [[nodiscard]] auto line() const -> size_t;
+  [[nodiscard]] auto line() const -> std::uint16_t;
 
   [[nodiscard]] auto last_diagnostic() const
       -> const std::optional<diagnostic> &;
@@ -148,11 +148,11 @@ auto scanner::eof() const -> state { return this->pimpl_->eof(); }
 
 void scanner::reset_diagnostic() const { this->pimpl_->reset_diagnostic(); }
 
-auto scanner::instruction() const -> size_t {
+auto scanner::instruction() const -> std::uint16_t {
   return this->pimpl_->instruction();
 }
 
-auto scanner::line() const -> size_t { return this->pimpl_->line(); }
+auto scanner::line() const -> std::uint16_t { return this->pimpl_->line(); }
 
 auto scanner::last_diagnostic() const -> const std::optional<diagnostic> & {
   return this->pimpl_->last_diagnostic();
@@ -197,11 +197,11 @@ auto scanner::impl::eof() -> state {
 
 void scanner::impl::reset_diagnostic() { this->diag_.reset(); }
 
-auto scanner::impl::instruction() const -> size_t {
+auto scanner::impl::instruction() const -> std::uint16_t {
   return this->instruction_count_;
 }
 
-auto scanner::impl::line() const -> size_t { return this->line_count_; }
+auto scanner::impl::line() const -> std::uint16_t { return this->line_count_; }
 
 auto scanner::impl::last_diagnostic() const
     -> const std::optional<diagnostic> & {

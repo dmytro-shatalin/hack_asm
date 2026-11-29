@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace {
-const std::unordered_map<std::string, size_t> default_labels{
+const std::unordered_map<std::string, std::uint16_t> default_labels{
     {"R0", 0},   {"R1", 1},         {"R2", 2},      {"R3", 3},   {"R4", 4},
     {"R5", 5},   {"R6", 6},         {"R7", 7},      {"R8", 8},   {"R9", 9},
     {"R10", 10}, {"R11", 11},       {"R12", 12},    {"R13", 13}, {"R14", 14},
@@ -53,7 +53,7 @@ class parser::impl {
   scanner scan_{};
   state opcode_{state::scan_continue};
   size_t off_{0};
-  std::unordered_map<std::string, size_t> labels_;
+  std::unordered_map<std::string, std::uint16_t> labels_;
   size_t var_idx_{16};
   std::vector<diagnostic> warnings_;
 
@@ -77,11 +77,11 @@ private:
 
   auto parse_label() -> std::optional<diagnostic>;
 
-  auto parse_a_instruction(const std::string &str, const size_t line,
+  auto parse_a_instruction(const std::string &str, const std::uint16_t line,
                            hack_asm::instruction_t &out)
       -> std::optional<diagnostic>;
 
-  auto parse_c_instruction(const std::string &str, const size_t line,
+  auto parse_c_instruction(const std::string &str, const std::uint16_t line,
                            hack_asm::instruction_t &out)
       -> std::optional<hack_asm::diagnostic>;
   auto parse_instruction(instruction_t &out) -> std::optional<diagnostic>;
@@ -207,10 +207,10 @@ auto parser::impl::parse_label() -> std::optional<diagnostic> {
 }
 
 auto parser::impl::parse_a_instruction(const std::string &str,
-                                       const size_t line,
+                                       const std::uint16_t line,
                                        hack_asm::instruction_t &out)
     -> std::optional<hack_asm::diagnostic> {
-  size_t addr;
+  std::uint16_t addr;
   if (auto target = std::string{str}.substr(1);
       std::isalpha(target[0]) || target[0] == '_') {
     if (!labels_.contains(target)) {
@@ -230,12 +230,12 @@ auto parser::impl::parse_a_instruction(const std::string &str,
     }
     addr = value;
   }
-  out = hack_asm::a_instruction(addr);
+  out = hack_asm::a_instruction{.target = addr, .line = line};
   return std::nullopt;
 }
 
 auto parser::impl::parse_c_instruction(const std::string &str,
-                                       const size_t line,
+                                       const std::uint16_t line,
                                        hack_asm::instruction_t &out)
     -> std::optional<hack_asm::diagnostic> {
   std::string_view rest = str;
@@ -258,7 +258,7 @@ auto parser::impl::parse_c_instruction(const std::string &str,
   }
   const std::string_view comp = rest;
 
-  hack_asm::c_instruction instr{};
+  hack_asm::c_instruction instr{.line = line};
   for (const char c : dest) {
     switch (c) {
     case 'A':

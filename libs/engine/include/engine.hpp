@@ -21,8 +21,12 @@ inline constexpr std::string_view extention_for<output_format::binary> =
     ".hack";
 
 template <>
+inline constexpr std::string_view extention_for<output_format::listing> =
+    ".lst.asm";
+
+template <>
 inline constexpr std::string_view extention_for<output_format::symbolic> =
-    ".symbolic.asm";
+    ".symb.asm";
 
 struct plan {
   std::vector<std::string> inputs;
