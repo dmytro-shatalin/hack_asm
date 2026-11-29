@@ -128,6 +128,7 @@ void parser::impl::reset() {
   this->labels_.insert(default_labels.begin(), default_labels.end());
   this->off_ = 0;
   this->scan_.reset();
+  this->var_idx_ = 0;
   this->warnings_.clear();
 }
 
@@ -286,7 +287,10 @@ auto parser::impl::parse_c_instruction(const std::string &str,
                                 .msg = std::format("invalid comp: '{}'", comp)};
   }
   instr.comp = c_it->second;
-  instr.mnemonic += "=" + c_it->first;
+  if (!instr.mnemonic.empty()) {
+    instr.mnemonic += "=";
+  }
+  instr.mnemonic += c_it->first;
 
   if (!jump.empty()) {
     const auto j_it = jump_lut.find(std::string{jump});

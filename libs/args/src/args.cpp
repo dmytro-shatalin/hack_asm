@@ -35,8 +35,7 @@ namespace {
 
 using namespace hack_asm;
 
-auto to_output_format(std::string_view s)
-    -> std::optional<output_format> {
+auto to_output_format(std::string_view s) -> std::optional<output_format> {
   if (s == "byte")
     return output_format::binary;
   if (s == "listing")
@@ -85,6 +84,11 @@ auto parse_args(const int argc, const char *argv[], args &out) -> args_result {
     threads = static_cast<uint16_t>(parsed);
   }
 
+  if (threads < 1) {
+    std::println(stderr, "error: threads values cannot be less than 1");
+    return args_result::exit_error;
+  }
+
   std::vector<std::string> files;
   files.reserve(args.files_rest_arg.count);
   for (std::size_t i = 0; i < args.files_rest_arg.count; ++i) {
@@ -94,7 +98,8 @@ auto parse_args(const int argc, const char *argv[], args &out) -> args_result {
   const auto format = to_output_format(args.format_optional_arg);
   if (!format) {
     std::println(stderr,
-                 "error: invalid format '{}' (expected 'byte', 'listing', or 'symbolic')",
+                 "error: invalid format '{}' (expected 'byte', 'listing', or "
+                 "'symbolic')",
                  args.format_optional_arg);
     return args_result::exit_error;
   }

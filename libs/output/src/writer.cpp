@@ -26,6 +26,9 @@ void write_file(fs::path p, std::span<const std::byte> bytes) {
   }
 
   std::ofstream file{p, std::ios::binary | std::ios::trunc};
+  if (!file) {
+    throw std::runtime_error("failed to open file: " + p.string());
+  }
 
   file.write(reinterpret_cast<const char *>(bytes.data()),
              static_cast<std::streamsize>(bytes.size_bytes()));

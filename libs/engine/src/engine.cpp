@@ -11,6 +11,7 @@
 
 #include "threadlib/thread_pool.h"
 #include <cstdint>
+#include <exception>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -74,11 +75,15 @@ private:
     std::error_code ec;
 
     fs::path path{p};
-    if (!fs::exists(path)) {
-      return std::make_error_code(std::errc::no_such_file_or_directory);
+    if (!fs::exists(path, ec)) {
+      return ec ? ec
+                : std::make_error_code(std::errc::no_such_file_or_directory);
     }
 
-    if (!fs::is_directory(path)) {
+    if (!fs::is_directory(path, ec)) {
+      if (ec) {
+        return ec;
+      }
       if (!is_acceptable(path)) {
         return {};
       }
@@ -91,9 +96,12 @@ private:
       auto dir = dirs.front();
       dirs.pop();
       for (const auto &p : fs::directory_iterator{dir}) {
-        if (p.is_directory() && r_) {
+        if (p.is_directory(ec) && r_) {
           dirs.push(p);
           continue;
+        }
+        if (ec) {
+          return ec;
         }
         if (is_acceptable(p)) {
           paths.push_back(p);
@@ -200,7 +208,7 @@ void report(const file_result &fr, bool quiet) {
       lines = read_source_lines(ip);
     }
     for (const auto &w : fr.parsed->warnings_) {
-      std::println("{}",
+      std::println(stderr, "{}",
                    hack_asm::diagnostic_report{ip, w, lines.value()}.str());
     }
   }
@@ -238,29 +246,37 @@ public:
   impl &operator=(impl &&) noexcept = default;
 
   template <output_format Format> auto run() -> bool {
-    constexpr auto ext = extention_for<Format>;
-    const encoder<Format> encode;
-
-    auto paths = resolver_.resolve(inputs_);
-    if (!paths) {
-      std::println(stderr, "failed to resolve paths");
-      return false;
-    }
-
-    std::vector<std::function<file_result(std::stop_token)>> jobs =
-        ::make_jobs(paths.value(), odir_, ext);
-    auto list = pool_.submit_list(jobs);
-    const auto results = list.all();
-
     bool failed = false;
-    for (const auto &r : results) {
-      ::report(r, q_);
-      if (!r.parsed) {
-        failed = true;
-        continue;
+    try {
+      constexpr auto ext = extention_for<Format>;
+      const encoder<Format> encode;
+
+      auto paths = resolver_.resolve(inputs_);
+      if (!paths) {
+        std::println(stderr, "failed to resolve paths");
+        return false;
       }
-      auto encoded = encode(r.parsed->instructions_);
-      write_file(r.opath, encoded);
+
+      std::vector<std::function<file_result(std::stop_token)>> jobs =
+          ::make_jobs(paths.value(), odir_, ext);
+      auto list = pool_.submit_list(jobs);
+      const auto results = list.all();
+
+      for (const auto &r : results) {
+        ::report(r, q_);
+        if (!r.parsed) {
+          failed = true;
+          continue;
+        }
+        auto encoded = encode(r.parsed->instructions_);
+        write_file(r.opath, encoded);
+      }
+    } catch (std::exception &exc) {
+      std::println(stderr, "{}", exc.what(), exc.what());
+      failed = true;
+    } catch (...) {
+      std::println(stderr, "unexpected error");
+      failed = true;
     }
 
     return !failed;

@@ -499,6 +499,9 @@ auto scanner::impl::state_comment_multiline_end(const unsigned char c)
   if (c == '/') {
     return this->go(&impl::state_statement_begin, state::scan_skip_space);
   }
+  if (c == '*') {
+    return this->go(&impl::state_comment_multiline_end, state::scan_skip_space);
+  }
   return this->go(&impl::state_comment_multiline, state::scan_skip_space);
 }
 
