@@ -114,8 +114,6 @@ private:
 
   auto state_in_error(unsigned char c) -> state;
 
-  void weak_warn(std::string_view msg);
-
   void warn(std::string_view msg);
 
   auto fail(std::string_view msg) -> state;
@@ -223,7 +221,6 @@ auto scanner::impl::state_statement_begin(const unsigned char c) -> state {
   case 'A':
     return this->go(&impl::state_a, state::scan_begin_c_instruction);
   case '0':
-    this->weak_warn("this can be omitted");
     return this->go(&impl::state_comp_right, state::scan_begin_c_instruction);
   case 'J':
     return this->go(&impl::state_jump_j, state::scan_begin_c_instruction);
@@ -507,10 +504,6 @@ auto scanner::impl::state_comment_multiline_end(const unsigned char c)
 
 auto scanner::impl::state_in_error(unsigned char) -> state {
   return state::scan_error;
-}
-
-void scanner::impl::weak_warn(const std::string_view msg) {
-  this->diag_.emplace(severity::weak_warning, this->line(), std::string{msg});
 }
 
 void scanner::impl::warn(const std::string_view msg) {
