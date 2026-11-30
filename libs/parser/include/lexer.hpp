@@ -19,6 +19,7 @@ enum class token_type : std::uint8_t {
   comment,
   block_comment,
   equal,
+  symbol,
   semicolon,
   lparen,
   rparen,
