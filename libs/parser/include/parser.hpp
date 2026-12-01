@@ -9,7 +9,6 @@
 #include <expected>
 #include <format>
 #include <memory>
-#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -35,26 +34,30 @@ struct diagnostic {
   std::string msg;
 };
 
-struct a_instruction {
-  std::uint16_t target{0};
-  std::uint16_t line{0};
+struct inst_a_stmt {
+  std::string target;
+  std::uint16_t line;
 };
 
-struct c_instruction {
-  std::uint8_t dest{0};
-  std::uint8_t comp{0};
-  std::uint8_t jump{0};
-  std::string mnemonic{""};
-  std::uint16_t line{0};
+struct inst_c_stmt {
+  std::string dest;
+  std::string comp;
+  std::string jump;
+  std::uint16_t line;
 };
 
-using instruction_t = std::variant<a_instruction, c_instruction>;
+struct label_stmt {
+  std::string name;
+  std::uint16_t line;
+};
+
+using statement = std::variant<inst_a_stmt, inst_c_stmt, label_stmt>;
 
 struct parse_result {
-  std::vector<instruction_t> instructions_;
-  std::vector<diagnostic> warnings_;
+  std::vector<statement> stmts_;
+  std::vector<diagnostic> wrns_;
 
-  [[nodiscard]] bool has_warnings() const { return !warnings_.empty(); }
+  [[nodiscard]] bool has_warnings() const { return !wrns_.empty(); }
 };
 
 class parse_error : public std::runtime_error {
@@ -72,42 +75,6 @@ public:
   }
 
   [[nodiscard]] std::string path() const noexcept { return path_; }
-};
-
-class scanner {
-  class impl;
-
-  std::unique_ptr<impl> pimpl_;
-
-public:
-  // Constructors
-  scanner();
-
-  ~scanner();
-
-  scanner(scanner &) = delete;
-
-  scanner(scanner &&) noexcept;
-
-  // Operators
-  scanner &operator=(scanner &) = delete;
-
-  scanner &operator=(scanner &&) noexcept;
-
-  void reset() const;
-
-  [[nodiscard]] auto feed(std::byte c) const -> state;
-
-  [[nodiscard]] auto eof() const -> state;
-
-  [[nodiscard]] auto instruction() const -> std::uint16_t;
-
-  [[nodiscard]] auto line() const -> std::uint16_t;
-
-  [[nodiscard]] auto last_diagnostic() const
-      -> const std::optional<diagnostic> &;
-
-  void reset_diagnostic() const;
 };
 
 class parser {
@@ -131,6 +98,6 @@ public:
 
   void reset() const;
 
-  [[nodiscard]] auto parse() const -> std::expected<parse_result, diagnostic>;
+  [[nodiscard]] auto parse() const -> std::expected<std::vector<statement>, diagnostic>;
 };
 } // namespace hack_asm

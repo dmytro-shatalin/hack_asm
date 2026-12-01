@@ -4,6 +4,7 @@
 
 #include "lexer.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <tuple>
 
@@ -18,6 +19,12 @@ auto exit(const token_type t, std::string str, const uint16_t l)
     -> std::tuple<std::optional<token>, bool> {
   return std::make_tuple(token{.type = t, .text = std::move(str), .line = l},
                          Advance);
+}
+
+template <bool Advance>
+auto exit(const token_type t, const uint16_t l)
+    -> std::tuple<std::optional<token>, bool> {
+  return exit<Advance>(t, "", l);
 }
 
 template <bool Advance>
@@ -131,6 +138,7 @@ auto lexer::next() -> token {
 void lexer::reset() {
   off_ = 0;
   l_ = 0;
+  st_ = nullptr;
 }
 
 auto lexer::next_byte() -> char {
@@ -167,40 +175,33 @@ auto lexer::parse_token(const char b)
 
   switch (b) {
   case '@':
-    return std::make_tuple(token{.type = token_type::at, .line = l_}, true);
+    return exit<true>(token_type::at, l_);
   case '/':
     st_ = parse_comment_state(l_);
-    return std::make_tuple(std::nullopt, true);
+    return skip();
   case '=':
-    return std::make_tuple(token{.type = token_type::equal, .line = l_}, true);
+    return exit<true>(token_type::equal, l_);
   case '+':
   case '-':
   case '&':
   case '|':
-    return std::make_tuple(token{.type = token_type::symbol,
-                                 .text = std::string(1, b),
-                                 .line = l_},
-                           true);
+    return exit<true>(token_type::symbol, std::string(1, b), l_);
   case ';':
-    return std::make_tuple(token{.type = token_type::semicolon, .line = l_},
-                           true);
+    return exit<true>(token_type::semicolon, l_);
   case '(':
-    return std::make_tuple(token{.type = token_type::lparen, .line = l_}, true);
+    return exit<true>(token_type::lparen, l_);
   case ')':
-    return std::make_tuple(token{.type = token_type::rparen, .line = l_}, true);
+    return exit<true>(token_type::rparen, l_);
   case '[':
-    return std::make_tuple(token{.type = token_type::lbracket, .line = l_},
-                           true);
+    return exit<true>(token_type::lbracket, l_);
   case ']':
-    return std::make_tuple(token{.type = token_type::rbracket, .line = l_},
-                           true);
+    return exit<true>(token_type::rbracket, l_);
   case '\n':
-    return std::make_tuple(token{.type = token_type::newline, .line = l_},
-                           true);
+    return exit<true>(token_type::newline, l_);
   case EOF:
-    return std::make_tuple(token{.type = token_type::end, .line = l_}, true);
+    return exit<true>(token_type::end, l_);
   default:
-    return std::make_tuple(std::nullopt, true);
+    return error("invalid character", l_);
   }
 }
 
