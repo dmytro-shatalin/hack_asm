@@ -61,10 +61,10 @@ const std::unordered_map<std::string, uint8_t> jump_lut{
 };
 
 struct parse_result {
-  std::vector<instruction> instrcs;
-  std::vector<diagnostic> wrns_;
+  std::vector<instruction> instructions;
+  std::vector<diagnostic> wrns;
 
-  [[nodiscard]] bool has_warnings() const { return !wrns_.empty(); }
+  [[nodiscard]] bool has_warnings() const { return !wrns.empty(); }
 };
 
 auto read_source_lines(const fs::path &path) -> std::vector<std::string> {
@@ -102,9 +102,11 @@ public:
   }
 
 private:
-  bool is_acceptable(fs::path p) { return p.extension().string() == ext_; }
+  [[nodiscard]] auto is_acceptable(const fs::path &p) const -> bool {
+    return p.extension().string() == ext_;
+  }
 
-  auto resolve_paths(std::string_view p, std::vector<fs::path> &paths)
+  auto resolve_paths(std::string_view p, std::vector<fs::path> &paths) const
       -> std::error_code {
     std::error_code ec;
 
@@ -129,16 +131,16 @@ private:
     while (!dirs.empty()) {
       auto dir = dirs.front();
       dirs.pop();
-      for (const auto &p : fs::directory_iterator{dir}) {
-        if (p.is_directory(ec) && r_) {
-          dirs.push(p);
+      for (const auto &e : fs::directory_iterator{dir}) {
+        if (e.is_directory(ec) && r_) {
+          dirs.push(e);
           continue;
         }
         if (ec) {
           return ec;
         }
-        if (is_acceptable(p)) {
-          paths.push_back(p);
+        if (is_acceptable(e)) {
+          paths.push_back(e);
         }
       }
     }
@@ -147,27 +149,26 @@ private:
   };
 };
 
-auto to_diagnostic(const std::exception &e) -> hack_asm::diagnostic {
-  return hack_asm::diagnostic{
-      .level = hack_asm::severity::error, .line = 0, .msg = e.what()};
+auto to_diagnostic(const std::exception &e) -> diagnostic {
+  return diagnostic{.level = severity::error, .line = 0, .msg = e.what()};
 }
 
 struct file_result {
   std::filesystem::path ipath;
   std::string opath;
-  std::optional<hack_asm::parse_result> parsed;
-  std::optional<hack_asm::diagnostic> error;
+  std::optional<parse_result> parsed;
+  std::optional<diagnostic> error;
 
   [[nodiscard]] bool has_diagnostics() const {
     return error.has_value() || (parsed.has_value() && parsed->has_warnings());
   }
 };
 
-auto make_job(std::filesystem::path p, std::string_view odir,
-              std::string_view ext) {
+auto make_job(const std::filesystem::path &p, const std::string_view odir,
+              const std::string_view ext) {
   const auto ipath = std::filesystem::absolute(p).lexically_normal();
 
-  fs::path opath = odir.empty() ? p : fs::path(odir) / p.filename();
+  const auto opath = odir.empty() ? p : fs::path(odir) / p.filename();
   std::string output = (opath.parent_path() / opath.stem()).string();
   output += ext;
 
@@ -187,16 +188,20 @@ auto make_job(std::filesystem::path p, std::string_view odir,
         throw std::runtime_error{"failed to read file: " + ipath.string()};
       }
 
-      hack_asm::parser parser{std::move(buffer)};
+      parser parser{std::move(buffer)};
 
-      auto parsed = parser.parse();
-      if (!parsed) {
-        return file_result{
-            .ipath = ipath,
-            .opath = output,
-            .parsed = std::nullopt,
-            .error = parsed.error(),
-        };
+      std::vector<statement> stmts;
+      while (!parser.eof()) {
+        auto parsed = parser.next();
+        if (!parsed) {
+          return file_result{
+              .ipath = ipath,
+              .opath = output,
+              .parsed = std::nullopt,
+              .error = parsed.error(),
+          };
+        }
+        std::visit();
       }
       return file_result{
           .ipath = ipath,
@@ -220,7 +225,7 @@ auto make_jobs(std::span<std::filesystem::path> ipaths, std::string_view odir,
     -> std::vector<std::function<file_result(std::stop_token)>> {
   std::vector<std::function<file_result(std::stop_token)>> jobs;
   for (const auto &p : ipaths) {
-    jobs.push_back(make_job(p, odir, ext));
+    jobs.emplace_back(make_job(p, odir, ext));
   }
   return jobs;
 }
@@ -241,7 +246,7 @@ void report(const file_result &fr, bool quiet) {
     if (!lines) {
       lines = read_source_lines(ip);
     }
-    for (const auto &w : fr.parsed->wrns_) {
+    for (const auto &w : fr.parsed->wrns) {
       std::println(stderr, "{}",
                    hack_asm::diagnostic_report{ip, w, lines.value()}.str());
     }
@@ -294,15 +299,14 @@ public:
       std::vector<std::function<file_result(std::stop_token)>> jobs =
           ::make_jobs(paths.value(), odir_, ext);
       auto list = pool_.submit_list(jobs);
-      const auto results = list.all();
 
-      for (const auto &r : results) {
+      for (const auto results = list.all(); const auto &r : results) {
         ::report(r, q_);
         if (!r.parsed) {
           failed = true;
           continue;
         }
-        auto encoded = encode(r.parsed->instrs_);
+        auto encoded = encode(r.parsed->instructions);
         write_file(r.opath, encoded);
       }
     } catch (std::exception &exc) {
@@ -318,10 +322,10 @@ public:
 };
 
 assembler::assembler(plan plan)
-    : f_(std::move(plan.format)),
-      pimpl_(std::make_unique<assembler::impl>(
-          std::move(plan.inputs), std::move(plan.output_dir), plan.threads,
-          plan.recursive, plan.quiet)) {};
+    : f_(plan.format),
+      pimpl_(std::make_unique<impl>(std::move(plan.inputs),
+                                    std::move(plan.output_dir), plan.threads,
+                                    plan.recursive, plan.quiet)) {};
 
 assembler::~assembler() = default;
 
@@ -329,14 +333,14 @@ assembler::assembler(assembler &&) noexcept = default;
 
 assembler &assembler::operator=(assembler &&) noexcept = default;
 
-auto assembler::run() -> bool {
+auto assembler::run() const -> bool {
   switch (f_) {
-  case hack_asm::output_format::binary:
-    return pimpl_->run<hack_asm::output_format::binary>();
-  case hack_asm::output_format::listing:
-    return pimpl_->run<hack_asm::output_format::listing>();
-  case hack_asm::output_format::symbolic:
-    return pimpl_->run<hack_asm::output_format::symbolic>();
+  case output_format::binary:
+    return pimpl_->run<output_format::binary>();
+  case output_format::listing:
+    return pimpl_->run<output_format::listing>();
+  case output_format::symbolic:
+    return pimpl_->run<output_format::symbolic>();
   }
   std::unreachable();
 }

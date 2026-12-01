@@ -98,6 +98,10 @@ public:
 
   void reset() const;
 
+  [[nodiscard]] auto next() const -> std::expected<statement, diagnostic>;
+
   [[nodiscard]] auto parse() const -> std::expected<std::vector<statement>, diagnostic>;
+
+  [[nodiscard]] auto eof() const -> bool;
 };
 } // namespace hack_asm

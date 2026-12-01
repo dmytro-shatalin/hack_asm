@@ -33,18 +33,18 @@ template <std::uint16_t Mask> inline auto shift(std::uint16_t i, int s) {
 namespace hack_asm {
 
 auto encoder<output_format::binary>::operator()(
-    const std::span<const instruction_t> s) const -> std::vector<std::byte> {
+    const std::span<const instruction> s) const -> std::vector<std::byte> {
   std::vector<std::byte> encoded;
 
   for (auto const &i : s) {
     std::visit(overloaded{
-                   [&](const a_instruction &inst) mutable {
+                   [&](const a_inst &inst) mutable {
                      encoded.push_back(
                          static_cast<std::byte>(shift<0xff>(inst.target, -8)));
                      encoded.push_back(
                          static_cast<std::byte>(shift<0xff>(inst.target, 0)));
                    },
-                   [&](const c_instruction &inst) mutable {
+                   [&](const c_inst &inst) mutable {
                      encoded.push_back(static_cast<std::byte>(
                          shift<0xe0>(0b111, 5) | shift<0x1f>(inst.comp, -2)));
                      encoded.push_back(static_cast<std::byte>(
@@ -59,13 +59,13 @@ auto encoder<output_format::binary>::operator()(
 }
 
 auto encoder<output_format::listing>::operator()(
-    std::span<const instruction_t> s) const -> std::vector<std::byte> {
+    std::span<const instruction> s) const -> std::vector<std::byte> {
   std::vector<std::byte> encoded;
 
   size_t addr{0};
   for (auto const &i : s) {
     std::visit(overloaded{
-                   [&](const a_instruction &inst) mutable {
+                   [&](const a_inst &inst) mutable {
                      auto str = std::format("{:6d}\t{:015b}\t{:016b}\t\t@{}",
                                             inst.line, addr++, inst.target,
                                             inst.target);
@@ -74,7 +74,7 @@ auto encoder<output_format::listing>::operator()(
                        encoded.push_back(static_cast<std::byte>(b));
                      }
                    },
-                   [&](const c_instruction &inst) mutable {
+                   [&](const c_inst &inst) mutable {
                      uint16_t bits = shift<0xe000>(0b111, 13) |
                                      shift<0x1fc0>(inst.comp, 6) |
                                      shift<0x38>(inst.dest, 3) |
@@ -95,19 +95,19 @@ auto encoder<output_format::listing>::operator()(
 }
 
 auto encoder<output_format::symbolic>::operator()(
-    std::span<const instruction_t> const s) const -> std::vector<std::byte> {
+    std::span<const instruction> const s) const -> std::vector<std::byte> {
   std::vector<std::byte> encoded;
 
   for (auto const &i : s) {
     std::visit(overloaded{
-                   [&](const a_instruction &inst) mutable {
+                   [&](const a_inst &inst) mutable {
                      std::string str{"@" + std::to_string(inst.target)};
                      str.append(NEW_LINE);
                      for (auto b : str) {
                        encoded.push_back(static_cast<std::byte>(b));
                      }
                    },
-                   [&](const c_instruction &inst) mutable {
+                   [&](const c_inst &inst) mutable {
                      std::string str{inst.mnemonic};
                      str.append(NEW_LINE);
                      for (auto b : str) {

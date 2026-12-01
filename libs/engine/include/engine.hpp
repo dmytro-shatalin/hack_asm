@@ -74,7 +74,7 @@ public:
 
   assembler &operator=(assembler &&) noexcept;
 
-  [[nodiscard]] auto run() -> bool;
+  [[nodiscard]] auto run() const -> bool;
 };
 
 } // namespace hack_asm
