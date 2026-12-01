@@ -185,6 +185,7 @@ auto lexer::parse_token(const char b)
   case '-':
   case '&':
   case '|':
+  case '!':
     return exit<true>(token_type::symbol, std::string(1, b), l_);
   case ';':
     return exit<true>(token_type::semicolon, l_);

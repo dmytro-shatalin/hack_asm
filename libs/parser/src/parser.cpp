@@ -198,7 +198,7 @@ auto parser::impl::parse_inst_a(std::vector<statement> &out)
         .level = severity::error, .line = line, .msg = "invalid target"};
   }
 
-  out.push_back(inst_a_stmt{.target = target->text, .line = line});
+  out.push_back(a_text{.target = target->text, .line = line});
   return expect_boundaries();
 }
 
@@ -206,7 +206,7 @@ auto parser::impl::parse_inst_c(std::vector<statement> &out)
     -> std::optional<diagnostic> {
   const auto line = peek().line;
 
-  inst_c_stmt stmt;
+  c_text stmt;
   if (at(token_type::ident) && at(token_type::equal, 1)) {
     stmt.dest = take().text;
     take();
@@ -240,7 +240,7 @@ auto parser::impl::parse_inst_c(std::vector<statement> &out)
   }
 
   if (index) {
-    out.push_back(inst_a_stmt{.target = index.value(), .line = line});
+    out.push_back(a_text{.target = index.value(), .line = line});
   }
 
   out.push_back(std::move(stmt));
@@ -264,7 +264,7 @@ auto parser::impl::parse_label(std::vector<statement> &out)
     return error("expected closing parentheses", line);
   }
 
-  out.push_back(label_stmt{.name = name->text, .line = line});
+  out.push_back(label_text{.name = name->text, .line = line});
   return expect_boundaries();
 }
 
@@ -276,13 +276,13 @@ auto parser::impl::parse_jump_macro(std::vector<statement> &out)
     if (!target.has_value()) {
       return error("invalid target", peek().line);
     }
-    out.push_back(inst_a_stmt{.target = target->text, .line = tok.line});
+    out.push_back(a_text{.target = target->text, .line = tok.line});
     out.push_back(
-        inst_c_stmt{.dest = "", .comp = "0", .jump = "JMP", .line = tok.line});
+        c_text{.dest = "", .comp = "0", .jump = "JMP", .line = tok.line});
     return expect_boundaries();
   } else if (tok.text == "JMP") {
     out.push_back(
-        inst_c_stmt{.dest = "", .comp = "0", .jump = "JMP", .line = tok.line});
+        c_text{.dest = "", .comp = "0", .jump = "JMP", .line = tok.line});
     return expect_boundaries();
   }
   return error("invalid symbol", tok.line);

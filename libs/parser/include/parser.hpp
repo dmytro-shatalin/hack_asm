@@ -34,24 +34,24 @@ struct diagnostic {
   std::string msg;
 };
 
-struct inst_a_stmt {
+struct a_text {
   std::string target;
   std::uint16_t line;
 };
 
-struct inst_c_stmt {
+struct c_text {
   std::string dest;
   std::string comp;
   std::string jump;
   std::uint16_t line;
 };
 
-struct label_stmt {
+struct label_text {
   std::string name;
   std::uint16_t line;
 };
 
-using statement = std::variant<inst_a_stmt, inst_c_stmt, label_stmt>;
+using statement = std::variant<a_text, c_text, label_text>;
 
 struct parse_result {
   std::vector<statement> stmts_;
